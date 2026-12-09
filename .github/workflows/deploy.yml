@@ -8,10 +8,19 @@ on:
 
 permissions:
   contents: read
+  id-token: write # OIDC login to Azure (no stored Azure password)
+
+# Never run two deployments at the same time
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
+    env:
+      # Deploy only from main, and only once the Azure setup exists (see README)
+      DEPLOY: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AZURE_WEBAPP_NAME != '' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -39,12 +48,55 @@ jobs:
       - name: Publish
         run: dotnet publish src/ExpenseTracker.Api -c Release -o publish
 
-      # Skipped until the Azure app exists: set the AZURE_WEBAPP_NAME repository variable
-      # and the AZURE_WEBAPP_PUBLISH_PROFILE secret (see README).
-      - name: Deploy to Azure App Service
-        if: github.event_name != 'pull_request' && vars.AZURE_WEBAPP_NAME != ''
+      - name: Azure login (OIDC)
+        if: env.DEPLOY == 'true'
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Provision infrastructure (Bicep)
+        id: infra
+        if: env.DEPLOY == 'true'
+        env:
+          RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+          APP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+          DATABASE_CONNECTION_STRING: ${{ secrets.DATABASE_CONNECTION_STRING }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          WALLET_TOKEN: ${{ secrets.WALLET_TOKEN }}
+        run: |
+          host=$(az deployment group create \
+            --resource-group "$RESOURCE_GROUP" \
+            --name expensetracker \
+            --template-file infra/main.bicep \
+            --parameters appName="$APP_NAME" \
+                         databaseConnectionString="$DATABASE_CONNECTION_STRING" \
+                         groqApiKey="$GROQ_API_KEY" \
+                         walletToken="$WALLET_TOKEN" \
+            --query properties.outputs.defaultHostName.value --output tsv)
+          echo "host=$host" >> "$GITHUB_OUTPUT"
+          echo "App URL: https://$host" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy app
+        if: env.DEPLOY == 'true'
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ vars.AZURE_WEBAPP_NAME }}
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: publish
+
+      - name: Smoke test
+        if: env.DEPLOY == 'true'
+        env:
+          HOST: ${{ steps.infra.outputs.host }}
+        run: |
+          # First start after a deploy can take a while on the free tier
+          for attempt in $(seq 1 18); do
+            if curl -fsS "https://$HOST/api/health"; then exit 0; fi
+            echo "Not ready yet ($attempt/18)"; sleep 10
+          done
+          exit 1
+
+      - name: Azure logout
+        if: always() && env.DEPLOY == 'true'
+        run: az logout
