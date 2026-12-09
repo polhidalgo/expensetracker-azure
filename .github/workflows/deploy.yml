@@ -68,6 +68,11 @@ jobs:
           AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
           AUTH_CLIENT_SECRET: ${{ secrets.AUTH_CLIENT_SECRET }}
         run: |
+          # Sign-in is only configured once infra/setup-auth.sh has created AUTH_CLIENT_ID
+          auth_params=()
+          if [ -n "$AUTH_CLIENT_ID" ]; then
+            auth_params=(authClientId="$AUTH_CLIENT_ID" authClientSecret="$AUTH_CLIENT_SECRET")
+          fi
           host=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
             --name expensetracker \
@@ -76,8 +81,7 @@ jobs:
                          databaseConnectionString="$DATABASE_CONNECTION_STRING" \
                          groqApiKey="$GROQ_API_KEY" \
                          walletToken="$WALLET_TOKEN" \
-                         authClientId="$AUTH_CLIENT_ID" \
-                         authClientSecret="$AUTH_CLIENT_SECRET" \
+                         "${auth_params[@]}" \
             --query properties.outputs.defaultHostName.value --output tsv)
           echo "host=$host" >> "$GITHUB_OUTPUT"
           echo "App URL: https://$host" >> "$GITHUB_STEP_SUMMARY"
