@@ -65,6 +65,8 @@ jobs:
           DATABASE_CONNECTION_STRING: ${{ secrets.DATABASE_CONNECTION_STRING }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           WALLET_TOKEN: ${{ secrets.WALLET_TOKEN }}
+          AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
+          AUTH_CLIENT_SECRET: ${{ secrets.AUTH_CLIENT_SECRET }}
         run: |
           host=$(az deployment group create \
             --resource-group "$RESOURCE_GROUP" \
@@ -74,6 +76,8 @@ jobs:
                          databaseConnectionString="$DATABASE_CONNECTION_STRING" \
                          groqApiKey="$GROQ_API_KEY" \
                          walletToken="$WALLET_TOKEN" \
+                         authClientId="$AUTH_CLIENT_ID" \
+                         authClientSecret="$AUTH_CLIENT_SECRET" \
             --query properties.outputs.defaultHostName.value --output tsv)
           echo "host=$host" >> "$GITHUB_OUTPUT"
           echo "App URL: https://$host" >> "$GITHUB_STEP_SUMMARY"
@@ -89,14 +93,23 @@ jobs:
         if: env.DEPLOY == 'true'
         env:
           HOST: ${{ steps.infra.outputs.host }}
+          AUTH_CLIENT_ID: ${{ vars.AUTH_CLIENT_ID }}
         run: |
           # First start after a deploy can take a while on the free tier
+          ready=false
           for attempt in $(seq 1 18); do
-            if curl -fsS "https://$HOST/api/health"; then exit 0; fi
+            if curl -fsS "https://$HOST/api/health"; then ready=true; break; fi
             echo "Not ready yet ($attempt/18)"; sleep 10
           done
-          exit 1
+          $ready || exit 1
+
+          # With sign-in enabled, the data API must not be reachable anonymously
+          if [ -n "$AUTH_CLIENT_ID" ]; then
+            status=$(curl -s -o /dev/null -w '%{http_code}' "https://$HOST/api/dashboard")
+            echo "Anonymous /api/dashboard -> $status"
+            [ "$status" = "302" ] || [ "$status" = "401" ] || { echo "::error::/api/dashboard is not protected"; exit 1; }
+          fi
 
       - name: Azure logout
         if: always() && env.DEPLOY == 'true'
-        run: az logout
+        run: az logout || true

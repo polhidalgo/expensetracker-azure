@@ -220,6 +220,14 @@ export default function SettingsPage() {
           </div>
         ))}
       </div>
+
+      {/* App Service Authentication endpoint (only exists in Azure) */}
+      <a
+        href="/.auth/logout?post_logout_redirect_uri=/"
+        className="block text-center text-xs text-zinc-600 hover:text-zinc-400 py-2 transition-colors"
+      >
+        Sign out
+      </a>
     </div>
   );
 }

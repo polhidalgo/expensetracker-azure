@@ -34,16 +34,20 @@ az identity create --resource-group "$RESOURCE_GROUP" --name "$IDENTITY" --outpu
 CLIENT_ID=$(az identity show --resource-group "$RESOURCE_GROUP" --name "$IDENTITY" --query clientId --output tsv)
 PRINCIPAL_ID=$(az identity show --resource-group "$RESOURCE_GROUP" --name "$IDENTITY" --query principalId --output tsv)
 
-echo "Trusting GitHub Actions runs on $REPO (branch main)..."
-if ! az identity federated-credential show --resource-group "$RESOURCE_GROUP" --identity-name "$IDENTITY" \
+# Repos created after July 2026 use GitHub's immutable OIDC subject (owner/repo names + numeric IDs)
+SUBJECT=$(gh api "repos/$REPO" --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id):ref:refs/heads/main"')
+echo "Trusting GitHub Actions runs with subject $SUBJECT..."
+action=create
+if az identity federated-credential show --resource-group "$RESOURCE_GROUP" --identity-name "$IDENTITY" \
     --name github-main --output none 2>/dev/null; then
-  az identity federated-credential create --resource-group "$RESOURCE_GROUP" --identity-name "$IDENTITY" \
-    --name github-main \
-    --issuer "https://token.actions.githubusercontent.com" \
-    --subject "repo:${REPO}:ref:refs/heads/main" \
-    --audiences "api://AzureADTokenExchange" \
-    --output none
+  action=update
 fi
+az identity federated-credential "$action" --resource-group "$RESOURCE_GROUP" --identity-name "$IDENTITY" \
+  --name github-main \
+  --issuer "https://token.actions.githubusercontent.com" \
+  --subject "$SUBJECT" \
+  --audiences "api://AzureADTokenExchange" \
+  --output none
 
 echo "Granting Contributor on $RESOURCE_GROUP only..."
 az role assignment create \

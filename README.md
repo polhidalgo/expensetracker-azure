@@ -21,7 +21,8 @@ La app React se compila dentro de `src/ExpenseTracker.Api/wwwroot`, así que **u
 src/ExpenseTracker.Api/     API + estáticos (Program.cs, Endpoints/, Domain/, Data/, Services/)
 src/web/                    React (Vite) → compila a ../ExpenseTracker.Api/wwwroot
 tests/ExpenseTracker.Tests/ Tests de dominio y de endpoints
-.github/workflows/          Build, test y deploy
+infra/                      main.bicep (infraestructura) + scripts de configuración inicial
+.github/workflows/          Build, test, Bicep y deploy
 ```
 
 ## Endpoints
@@ -38,7 +39,7 @@ tests/ExpenseTracker.Tests/ Tests de dominio y de endpoints
 | POST | `/api/wallet` | Atajos de iOS (Bearer `WALLET_TOKEN`) |
 | GET | `/api/health` | Health check |
 
-Fechas y semanas se calculan en hora de **Brisbane** (`Australia/Brisbane`), no en UTC.
+En Azure todo exige iniciar sesión con Microsoft excepto `/api/wallet` (su propio token) y `/api/health`. Fechas y semanas se calculan en hora de **Brisbane** (`Australia/Brisbane`), no en UTC.
 
 ## Base de datos (Neon)
 
@@ -82,13 +83,17 @@ Tests: `dotnet test` (no necesitan base de datos).
 
 ## Configuración
 
-| Clave | En Azure | Origen (Vercel) | Descripción |
-|---|---|---|---|
-| `ConnectionStrings:Default` | Connection string `Default`, tipo **Custom** | `DATABASE_URL` convertida | Neon, rama `production` |
-| `GROQ_API_KEY` | App setting | `GROQ_API_KEY` | API key de Groq |
-| `WALLET_TOKEN` | App setting | `WALLET_TOKEN` (*sensitive*: cópialo del atajo del iPhone) | Token de los atajos |
-| `GROQ_MODEL` | App setting (opcional) | — | Modelo de visión, por defecto `qwen/qwen3.8-27b` |
-| `GROQ_TEXT_MODEL` | App setting (opcional) | — | Modelo de texto, por defecto igual que `GROQ_MODEL` |
+En Azure todo lo aplica el Bicep en cada deploy a partir de secrets y variables de GitHub (**Settings → Secrets and variables → Actions**). No cambies nada en el portal: el siguiente deploy lo sobrescribe.
+
+| En la app | Origen en GitHub | Descripción |
+|---|---|---|
+| `ConnectionStrings:Default` | secret `DATABASE_CONNECTION_STRING` | Neon, rama `production`, formato .NET y **sin comillas** |
+| `GROQ_API_KEY` | secret `GROQ_API_KEY` | API key de Groq |
+| `WALLET_TOKEN` | secret `WALLET_TOKEN` | Token de los atajos del iPhone |
+| Inicio de sesión | variable `AUTH_CLIENT_ID` + secret `AUTH_CLIENT_SECRET` | Lo crea `infra/setup-auth.sh`; sin ellos no hay login |
+| Azure (OIDC) | secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`; variables `AZURE_RESOURCE_GROUP`, `AZURE_WEBAPP_NAME` | Los crea `infra/setup-azure.sh` |
+
+Para cambiar un valor: `gh secret set NOMBRE` y relanza el workflow (`gh workflow run "Build and deploy" --ref main`). `GROQ_MODEL` y `GROQ_TEXT_MODEL` son opcionales (por defecto `qwen/qwen3.8-27b`).
 
 ### Cadena de conexión
 
@@ -103,67 +108,70 @@ Funciona tanto con el host directo como con el `-pooler`.
 
 ## Despliegue en Azure (gratis)
 
-Todo cabe en servicios gratuitos: **App Service F1** (gratis siempre), **Neon free** (ya en uso) y **GitHub Actions** (gratis en repos públicos).
+La infraestructura está en `infra/main.bicep` y la despliega GitHub Actions en cada push a `main`: compila, pasa los tests, inicia sesión en Azure por **OIDC** (sin contraseñas), aplica el Bicep (plan **F1 gratis** + Web App Linux .NET 10 + login), publica la app y hace un smoke test. Los PRs solo compilan y testean.
 
-### 0. Suscripción y alerta de gasto
+Todo es gratis: App Service F1, la identidad y permisos de Azure, Entra ID (login), los despliegues ARM y GitHub Actions en un repo público.
 
-1. Necesitas una suscripción de Azure. Las suscripciones **Free Trial** pueden no permitir crear App Service (error de cuota 0); si te pasa, actualiza a **Pay-As-You-Go**: el plan F1 sigue costando 0.
-2. **Cost Management → Budgets → + Add**: presupuesto mensual de 1 (en tu moneda) con alerta por email al 100 %. No para nada por sí solo, pero te avisa si algo empieza a cobrar.
+### Configuración inicial (una sola vez)
 
-### 1. Web App (App Service F1)
+Requisitos: `brew install azure-cli`, `az login` con la cuenta dueña de la suscripción y `gh` con la cuenta dueña del repo.
 
-1. Portal de Azure → **Create a resource → Web App**.
-2. **Basics**:
-   - Resource group: nuevo, p. ej. `rg-expensetracker`.
-   - Name: p. ej. `expensetracker-pol`. El portal crea un *secure unique default hostname*: la URL final será del estilo `expensetracker-pol-<hash>.australiaeast-01.azurewebsites.net` (la verás en **Overview → Default domain**).
-   - Publish: **Code**. Runtime stack: **.NET 10 (LTS)** (no .NET 11). Operating system: **Linux**. Region: **Australia East** (Sídney, la misma zona que Neon `ap-southeast-2`).
-   - Linux Plan: **Create new**. Pricing plan: **Free F1** (si no sale en el desplegable: **Explore pricing plans** → **Free F1**). Revísalo bien: el portal suele proponer un plan de pago por defecto.
-3. **Deployment**: continuous deployment **Disable** (el workflow ya está en el repo). Si aparece la opción *Basic authentication*, ponla en **Enable**.
-4. **Monitoring**: Application Insights **No**.
-5. **Review + create** → comprueba que el plan dice **Free F1** → **Create**.
+1. **Suscripción**: si es Free Trial y da error de cuota (`SubscriptionIsOverQuotaForSku`), pásala a **Pay-As-You-Go** (soporte *Basic*, gratis) y pide en **Quotas** 1 instancia de **F1 App Service instances** en Australia East. Crea una alerta en **Cost Management → Budgets** (5 al mes, avisos al 20 % y 100 %).
+2. **Azure + GitHub**: crea el resource group, la identidad que usa GitHub Actions y guarda los secrets de la app (te los pide sin mostrarlos):
 
-### 2. Variables de entorno
+   ```bash
+   APP_NAME=expensetracker-pol ./infra/setup-azure.sh
+   ```
 
-Web App → **Settings → Environment variables**:
+3. **Inicio de sesión**: registra la app en Entra ID y te da acceso:
 
-- Pestaña **App settings → + Add**: `GROQ_API_KEY` y `WALLET_TOKEN` (mismos valores que en Vercel).
-- Pestaña **Connection strings → + Add**: nombre `Default`, valor la cadena .NET de la rama **production**, tipo **Custom**.
-- **Apply** → **Confirm** (la app se reinicia).
+   ```bash
+   APP_NAME=expensetracker-pol ./infra/setup-auth.sh
+   ```
 
-Azure las inyecta como variables de entorno (`CUSTOMCONNSTR_Default` llega al código como `ConnectionStrings:Default`).
+4. Push a `main` (o **Actions → Build and deploy → Run workflow**). La app queda en `https://expensetracker-pol.azurewebsites.net`.
 
-### 3. GitHub Actions
+### Quién puede entrar
 
-1. Web App → **Settings → Configuration → General settings**: **SCM Basic Auth Publishing Credentials = On** → **Save** (viene desactivado en apps nuevas y sin él no se puede descargar el publish profile).
-2. **Overview → Download publish profile**.
-3. Repo en GitHub → **Settings → Secrets and variables → Actions**:
-   - **Secrets → New repository secret**: `AZURE_WEBAPP_PUBLISH_PROFILE` = contenido completo del fichero `.PublishSettings`. Después borra el fichero de tu Mac.
-   - **Variables → New repository variable**: `AZURE_WEBAPP_NAME` = el *Name* de la Web App (p. ej. `expensetracker-pol`), sin el hash.
-4. **Actions → Build and deploy → Run workflow** (o push a `main`). Sin esa variable el workflow compila y pasa los tests pero se salta el deploy.
+- Solo usuarios **de tu directorio de Entra ID** y **asignados** a la app "ExpenseTracker (expensetracker-pol)". Cualquier otra cuenta ve un error de acceso de Microsoft y nunca llega a la app.
+- Añadir a alguien (p. ej. tu pareja) con su email; recibe una invitación de Microsoft, la acepta una vez y entra con ese email (cuenta Microsoft o código por email):
 
-Comprobación (usa el **Default domain** de Overview): `https://<default-domain>/api/health` → `{"ok":true}`, y la web debe mostrar los mismos gastos que ControlGastos.
+  ```bash
+  APP_NAME=expensetracker-pol ./infra/add-user.sh su@email.com
+  ```
 
-Logs: Web App → **Monitoring → App Service logs → Application logging: File System** → Save, y luego **Log stream**. Cada llamada de los atajos deja una línea `[wallet] <status> <mensaje> {...}`.
+  Es gratis: los invitados cuentan como usuarios activos mensuales de Entra External ID y los primeros 50.000 al mes no se cobran.
+- Quitar acceso: **Entra ID → Enterprise applications → ExpenseTracker (expensetracker-pol) → Users and groups** → elimina la asignación.
+- La sesión dura 7 días (`main.bicep`, `cookieExpiration`). Cerrar sesión: **Settings → Sign out** (`/.auth/logout`).
+- El client secret caduca a los 2 años: vuelve a ejecutar `setup-auth.sh` y relanza el workflow.
 
-Si la app no arranca tras el deploy: **Configuration** (o **Stack settings**) → **Startup command** = `dotnet ExpenseTracker.Api.dll`.
+### iPhone
 
-### 4. iPhone
-
-En los dos atajos (Transaction y Notification) cambia solo la URL del paso **Get Contents of URL**:
+En los dos atajos (Transaction y Notification) el paso **Get Contents of URL** apunta a:
 
 ```
-https://<default-domain>/api/wallet
+https://expensetracker-pol.azurewebsites.net/api/wallet
 ```
 
-Mismo método (POST), cabecera `Authorization: Bearer <WALLET_TOKEN>` y mismo cuerpo JSON. Como la base de datos es la misma, puedes volver a la URL de Vercel en cualquier momento sin perder nada.
+POST con cabecera `Authorization: Bearer <WALLET_TOKEN>`. Esta ruta no pide login de Microsoft.
+
+### Logs
+
+```bash
+az webapp log config -g rg-expensetracker -n expensetracker-pol --docker-container-logging filesystem   # una vez
+az webapp log tail   -g rg-expensetracker -n expensetracker-pol
+```
+
+Cada llamada de los atajos deja una línea `[wallet] <status> <mensaje> {...}`.
 
 ## Mantenerlo gratis
 
-- Plan **Free F1** siempre: no lo escales a B1/S1/P*; no añadas deployment slots, dominios propios ni Application Insights.
-- Si dejas de usar la app, borra el **resource group** entero (un plan de pago parado sigue cobrando; F1 no).
-- La alerta de presupuesto del paso 0 es tu red de seguridad.
+- El plan está fijado a **F1** en `main.bicep`: no lo cambies ni escales desde el portal (un plan de pago se cobra por horas).
+- No añadas desde el portal Application Insights, Storage, Key Vault, deployment slots, dominios propios, certificados de pago ni planes de pago de Defender for Cloud.
+- Activa MFA en Azure y GitHub: quien controle esas cuentas podría crear recursos de pago.
+- Si dejas de usar la app: `az group delete -n rg-expensetracker --yes` (borra todo; los datos siguen en Neon y el Bicep lo recrea, repitiendo `setup-azure.sh`).
 
 ## Límites del plan gratuito
 
-- **App Service F1**: 60 min de CPU al día, 1 GB de RAM, 1 GB de disco, sin SLA y sin *Always On*. Tras un rato sin uso la app se descarga y la primera petición tarda unos segundos más. Si se agotan los 60 min de CPU, la app se detiene hasta el día siguiente (con este uso es muy improbable).
+- **App Service F1**: 60 min de CPU al día, 1 GB de RAM, 1 GB de disco, sin SLA y sin *Always On*. Tras un rato sin uso la app se descarga y la primera petición tarda unos segundos más. Si se agotan los 60 min de CPU, la app se detiene hasta el día siguiente (no cobra).
 - **Neon (free)**: el compute se suspende sin uso y se reactiva normalmente en menos de un segundo; las horas de compute del plan se comparten con ControlGastos.
