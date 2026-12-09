@@ -103,13 +103,24 @@ Funciona tanto con el host directo como con el `-pooler`.
 
 ## Despliegue en Azure (gratis)
 
+Todo cabe en servicios gratuitos: **App Service F1** (gratis siempre), **Neon free** (ya en uso) y **GitHub Actions** (gratis en repos públicos).
+
+### 0. Suscripción y alerta de gasto
+
+1. Necesitas una suscripción de Azure. Las suscripciones **Free Trial** pueden no permitir crear App Service (error de cuota 0); si te pasa, actualiza a **Pay-As-You-Go**: el plan F1 sigue costando 0.
+2. **Cost Management → Budgets → + Add**: presupuesto mensual de 1 (en tu moneda) con alerta por email al 100 %. No para nada por sí solo, pero te avisa si algo empieza a cobrar.
+
 ### 1. Web App (App Service F1)
 
 1. Portal de Azure → **Create a resource → Web App**.
-2. Resource group nuevo (p. ej. `rg-expensetracker`). Nombre único (p. ej. `expensetracker-pol` → `https://expensetracker-pol.azurewebsites.net`).
-3. Publish: **Code**. Runtime stack: **.NET 10 (LTS)**. Operating system: **Linux**. Región: **Australia East** (Sídney, la misma zona que Neon `ap-southeast-2`).
-4. Pricing plan: nuevo, **Free F1**.
-5. Application Insights: desactivado (opcional) → **Review + create**.
+2. **Basics**:
+   - Resource group: nuevo, p. ej. `rg-expensetracker`.
+   - Name: p. ej. `expensetracker-pol`. El portal crea un *secure unique default hostname*: la URL final será del estilo `expensetracker-pol-<hash>.australiaeast-01.azurewebsites.net` (la verás en **Overview → Default domain**).
+   - Publish: **Code**. Runtime stack: **.NET 10 (LTS)** (no .NET 11). Operating system: **Linux**. Region: **Australia East** (Sídney, la misma zona que Neon `ap-southeast-2`).
+   - Linux Plan: **Create new**. Pricing plan: **Free F1** (si no sale en el desplegable: **Explore pricing plans** → **Free F1**). Revísalo bien: el portal suele proponer un plan de pago por defecto.
+3. **Deployment**: continuous deployment **Disable** (el workflow ya está en el repo). Si aparece la opción *Basic authentication*, ponla en **Enable**.
+4. **Monitoring**: Application Insights **No**.
+5. **Review + create** → comprueba que el plan dice **Free F1** → **Create**.
 
 ### 2. Variables de entorno
 
@@ -123,28 +134,36 @@ Azure las inyecta como variables de entorno (`CUSTOMCONNSTR_Default` llega al c�
 
 ### 3. GitHub Actions
 
-1. Web App → **Settings → Configuration → General settings**: activa **SCM Basic Auth Publishing Credentials** → Save.
+1. Web App → **Settings → Configuration → General settings**: **SCM Basic Auth Publishing Credentials = On** → **Save** (viene desactivado en apps nuevas y sin él no se puede descargar el publish profile).
 2. **Overview → Download publish profile**.
 3. Repo en GitHub → **Settings → Secrets and variables → Actions**:
-   - **Secrets**: `AZURE_WEBAPP_PUBLISH_PROFILE` = contenido completo del fichero `.PublishSettings`.
-   - **Variables**: `AZURE_WEBAPP_NAME` = nombre de la Web App.
+   - **Secrets → New repository secret**: `AZURE_WEBAPP_PUBLISH_PROFILE` = contenido completo del fichero `.PublishSettings`. Después borra el fichero de tu Mac.
+   - **Variables → New repository variable**: `AZURE_WEBAPP_NAME` = el *Name* de la Web App (p. ej. `expensetracker-pol`), sin el hash.
 4. **Actions → Build and deploy → Run workflow** (o push a `main`). Sin esa variable el workflow compila y pasa los tests pero se salta el deploy.
 
-Comprobación: `https://<tu-app>.azurewebsites.net/api/health` → `{"ok":true}`, y la web debe mostrar los mismos gastos que ControlGastos.
+Comprobación (usa el **Default domain** de Overview): `https://<default-domain>/api/health` → `{"ok":true}`, y la web debe mostrar los mismos gastos que ControlGastos.
 
-Logs: Web App → **Monitoring → App Service logs → Application logging (Filesystem)** y luego **Log stream**. Cada llamada de los atajos deja una línea `[wallet] <status> <mensaje> {...}`.
+Logs: Web App → **Monitoring → App Service logs → Application logging: File System** → Save, y luego **Log stream**. Cada llamada de los atajos deja una línea `[wallet] <status> <mensaje> {...}`.
+
+Si la app no arranca tras el deploy: **Configuration** (o **Stack settings**) → **Startup command** = `dotnet ExpenseTracker.Api.dll`.
 
 ### 4. iPhone
 
 En los dos atajos (Transaction y Notification) cambia solo la URL del paso **Get Contents of URL**:
 
 ```
-https://<tu-app>.azurewebsites.net/api/wallet
+https://<default-domain>/api/wallet
 ```
 
 Mismo método (POST), cabecera `Authorization: Bearer <WALLET_TOKEN>` y mismo cuerpo JSON. Como la base de datos es la misma, puedes volver a la URL de Vercel en cualquier momento sin perder nada.
 
+## Mantenerlo gratis
+
+- Plan **Free F1** siempre: no lo escales a B1/S1/P*; no añadas deployment slots, dominios propios ni Application Insights.
+- Si dejas de usar la app, borra el **resource group** entero (un plan de pago parado sigue cobrando; F1 no).
+- La alerta de presupuesto del paso 0 es tu red de seguridad.
+
 ## Límites del plan gratuito
 
-- **App Service F1**: 60 min de CPU al día, 1 GB de RAM, sin *Always On*: tras un rato sin uso la app se descarga y la primera petición tarda unos segundos más.
+- **App Service F1**: 60 min de CPU al día, 1 GB de RAM, 1 GB de disco, sin SLA y sin *Always On*. Tras un rato sin uso la app se descarga y la primera petición tarda unos segundos más. Si se agotan los 60 min de CPU, la app se detiene hasta el día siguiente (con este uso es muy improbable).
 - **Neon (free)**: el compute se suspende sin uso y se reactiva normalmente en menos de un segundo; las horas de compute del plan se comparten con ControlGastos.
