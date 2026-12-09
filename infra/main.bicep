@@ -21,6 +21,16 @@ param groqApiKey string
 @description('Bearer token sent by the iPhone shortcuts to /api/wallet')
 param walletToken string
 
+@description('Client ID of the Entra ID app registration used for sign-in (infra/setup-auth.sh). Empty = no sign-in.')
+param authClientId string = ''
+
+@secure()
+@description('Client secret of that app registration')
+param authClientSecret string = ''
+
+var authEnabled = !empty(authClientId)
+var authSecretSettingName = 'MICROSOFT_PROVIDER_AUTHENTICATION_SECRET'
+
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: 'plan-${appName}'
   location: location
@@ -47,16 +57,27 @@ resource app 'Microsoft.Web/sites@2024-11-01' = {
       alwaysOn: false // not available on F1
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
-      appSettings: [
-        {
-          name: 'GROQ_API_KEY'
-          value: groqApiKey
-        }
-        {
-          name: 'WALLET_TOKEN'
-          value: walletToken
-        }
-      ]
+      // Every app setting lives here: a deploy replaces the whole list, so settings added in the portal are lost
+      appSettings: concat(
+        [
+          {
+            name: 'GROQ_API_KEY'
+            value: groqApiKey
+          }
+          {
+            name: 'WALLET_TOKEN'
+            value: walletToken
+          }
+        ],
+        authEnabled
+          ? [
+              {
+                name: authSecretSettingName
+                value: authClientSecret
+              }
+            ]
+          : []
+      )
       connectionStrings: [
         {
           name: 'Default' // read by the app as ConnectionStrings:Default
@@ -64,6 +85,52 @@ resource app 'Microsoft.Web/sites@2024-11-01' = {
           type: 'Custom'
         }
       ]
+    }
+  }
+}
+
+// Sign-in with Microsoft Entra ID (App Service Authentication, "Easy Auth"), checked before requests reach the app.
+// Who may sign in is controlled in Entra ID: single-tenant app registration + user assignment required
+// (infra/setup-auth.sh, infra/add-user.sh).
+resource auth 'Microsoft.Web/sites/config@2024-11-01' = if (authEnabled) {
+  parent: app
+  name: 'authsettingsV2'
+  properties: {
+    platform: {
+      enabled: true
+    }
+    globalValidation: {
+      requireAuthentication: true
+      unauthenticatedClientAction: 'RedirectToLoginPage'
+      redirectToProvider: 'azureactivedirectory'
+      // The iPhone shortcuts can't sign in interactively: /api/wallet keeps its own Bearer token,
+      // and /api/health stays open for the deploy smoke test.
+      excludedPaths: [
+        '/api/wallet'
+        '/api/health'
+      ]
+    }
+    httpSettings: {
+      requireHttps: true
+    }
+    identityProviders: {
+      azureActiveDirectory: {
+        enabled: true
+        registration: {
+          clientId: authClientId
+          clientSecretSettingName: authSecretSettingName
+          openIdIssuer: '${environment().authentication.loginEndpoint}${tenant().tenantId}/v2.0'
+        }
+      }
+    }
+    login: {
+      tokenStore: {
+        enabled: true
+      }
+      cookieExpiration: {
+        convention: 'FixedTime'
+        timeToExpiration: '7.00:00:00' // stay signed in for a week
+      }
     }
   }
 }
