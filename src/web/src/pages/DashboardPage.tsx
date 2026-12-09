@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
+import { addDays, differenceInCalendarDays, format, isSameDay, parseISO } from "date-fns";
 import { api } from "../lib/api";
 import { useApi } from "../lib/useApi";
-import { ENTRY_ICON, getCategoryMeta } from "../lib/categories";
-import DonutChart from "../components/DonutChart";
-import StatCard from "../components/StatCard";
-import PageState from "../components/PageState";
+import { ENTRY_LABEL, getCategoryMeta, money } from "../lib/categories";
+import PageState, { EmptyState } from "../components/PageState";
+import SwipeRow from "../components/SwipeRow";
+import Icon, { IconTile } from "../components/Icon";
+import { Card, LargeTitle, Ring, SectionTitle, Tile } from "../components/ui";
 
 export default function DashboardPage() {
   const { data, error, reload } = useApi(api.dashboard);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   if (!data) return <PageState error={error} onRetry={reload} />;
 
@@ -27,151 +29,153 @@ export default function DashboardPage() {
   const { weeklyBudget, amortizedWeekly, expenses } = data;
   const total = expenses.reduce((sum, e) => sum + e.price, 0);
   const effectiveTotal = total + amortizedWeekly;
-  const percentage = weeklyBudget > 0 ? Math.min((effectiveTotal / weeklyBudget) * 100, 100) : 0;
+  const rawPct = weeklyBudget > 0 ? (effectiveTotal / weeklyBudget) * 100 : 0;
+  const percentage = Math.min(rawPct, 100);
   const overBudget = effectiveTotal > weeklyBudget;
   const remaining = weeklyBudget - effectiveTotal;
 
   const weekStartDate = parseISO(data.weekStart);
-  const weekLabel = `${format(weekStartDate, "d MMM")} - ${format(addDays(weekStartDate, 6), "d MMM")}`;
-  const daysElapsed = Math.max(1, differenceInCalendarDays(parseISO(data.today), weekStartDate) + 1);
+  const today = parseISO(data.today);
+  const weekLabel = `Week of ${format(weekStartDate, "d")} – ${format(addDays(weekStartDate, 6), "d MMM")}`;
+  const daysElapsed = Math.max(1, differenceInCalendarDays(today, weekStartDate) + 1);
   const dailyAvg = total / daysElapsed;
 
   const catTotals: Record<string, number> = {};
   for (const exp of expenses) catTotals[exp.category] = (catTotals[exp.category] || 0) + exp.price;
-  const donutData = Object.entries(catTotals)
+  const byCategory = Object.entries(catTotals)
     .map(([name, value]) => ({ name, value, color: getCategoryMeta(name).color }))
     .sort((a, b) => b.value - a.value);
 
-  const barColor = overBudget ? "#ef4444" : percentage > 80 ? "#f59e0b" : "#3b82f6";
+  const ringColor = overBudget ? "#FF3B30" : rawPct > 80 ? "#FF9500" : "#007AFF";
+
+  const dayLabel = (d: string) => {
+    const date = parseISO(d);
+    return isSameDay(date, today) ? "Today" : format(date, "EEE d MMM");
+  };
 
   return (
-    <div className="space-y-4 animate-fade-in">
-      {/* Hero Budget Card */}
-      <div className="relative rounded-3xl p-5 overflow-hidden border" style={{ background: "#1a1a1a", borderColor: "#2a2a2a" }}>
-        <div className="relative">
-          <div className="flex items-start justify-between mb-5">
-            <div>
-              <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-0.5">Current week</p>
-              <p className="text-sm text-zinc-500">{weekLabel}</p>
-            </div>
-            {overBudget ? (
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full border" style={{ background: "rgba(239,68,68,0.1)", color: "#f87171", borderColor: "rgba(239,68,68,0.25)" }}>
-                Over budget
-              </span>
-            ) : (
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full border" style={{ background: "rgba(59,130,246,0.1)", color: "#60a5fa", borderColor: "rgba(59,130,246,0.25)" }}>
-                {Math.round(percentage)}% used
-              </span>
-            )}
-          </div>
+    <div className="flex animate-fade-up flex-col gap-[22px]">
+      <LargeTitle eyebrow={weekLabel} title="Summary" />
 
-          <div className="flex items-end justify-between mb-5">
-            <div>
-              <p className="text-zinc-600 text-xs mb-1">Spent</p>
-              <p className="font-bold tracking-tight leading-none" style={{ fontSize: "2.8rem", color: overBudget ? "#f87171" : "#f5f5f5" }}>
-                ${effectiveTotal.toFixed(2)}
+      {/* Budget hero */}
+      <Card className="flex items-center gap-5 p-5">
+        <Ring pct={percentage} color={ringColor} label={`${Math.round(rawPct)}%`} sub="used" />
+        <div className="flex min-w-0 flex-col gap-2.5">
+          <div>
+            <p className="text-[13px] font-medium text-label2">Spent</p>
+            <p className={`text-[30px] font-bold leading-[34px] tracking-[-0.02em] ${overBudget ? "text-bad" : ""}`}>
+              {money(effectiveTotal)}
+            </p>
+            {amortizedWeekly > 0 && (
+              <p className="mt-0.5 text-xs text-label2">
+                {money(total)} variable + {money(amortizedWeekly)} fixed
               </p>
-              {amortizedWeekly > 0 && (
-                <p className="text-[10px] text-zinc-600 mt-0.5">${total.toFixed(2)} variable + ${amortizedWeekly.toFixed(2)} fixed</p>
-              )}
-            </div>
-            <div className="text-right">
-              <p className="text-zinc-600 text-xs mb-1">Budget</p>
-              <p className="text-zinc-300 text-xl font-semibold">${weeklyBudget.toFixed(2)}</p>
-            </div>
-          </div>
-
-          <div className="w-full rounded-full h-[3px] mb-2" style={{ background: "#2a2a2a" }}>
-            <div className="h-[3px] rounded-full transition-all duration-700" style={{ width: `${percentage}%`, background: barColor }} />
-          </div>
-
-          <div className="flex justify-between text-xs text-zinc-600">
-            {overBudget ? (
-              <span style={{ color: "#f87171" }}>Over by ${(effectiveTotal - weeklyBudget).toFixed(2)}</span>
-            ) : (
-              <span>Remaining <span className="text-white font-semibold">${remaining.toFixed(2)}</span></span>
             )}
-            <span>{Math.round(percentage)}% of ${weeklyBudget.toFixed(2)}</span>
+          </div>
+          <div className="flex flex-wrap gap-x-[18px] gap-y-1">
+            <div>
+              <p className="text-xs text-label2">Budget</p>
+              <p className="text-base font-semibold">{money(weeklyBudget)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-label2">{overBudget ? "Over by" : "Remaining"}</p>
+              <p className={`text-base font-semibold ${overBudget ? "text-bad" : "text-good"}`}>{money(Math.abs(remaining))}</p>
+            </div>
           </div>
         </div>
+      </Card>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-3">
+        <Tile label="Variable" value={money(total, 0)} sub={`of ${money(weeklyBudget, 0)}`} />
+        <Tile label="Daily avg" value={money(dailyAvg, 0)} sub={`${daysElapsed} day${daysElapsed !== 1 ? "s" : ""}`} tone="text-warn" />
+        {amortizedWeekly > 0 && <Tile label="Fixed / wk" value={money(amortizedWeekly, 0)} sub="amortized" tone="text-purple" />}
+        <Tile label="Expenses" value={String(expenses.length)} sub="this week" tone="text-good" />
       </div>
 
-      {/* Stat Cards */}
-      <div className="grid grid-cols-2 gap-2.5 animate-slide-up stagger-1">
-        <StatCard label="Variable" value={`$${total.toFixed(0)}`} sub={`of $${weeklyBudget.toFixed(0)}`} />
-        <StatCard label="Daily avg" value={`$${dailyAvg.toFixed(0)}`} sub={`${daysElapsed} day${daysElapsed !== 1 ? "s" : ""}`} />
-        {amortizedWeekly > 0 ? <StatCard label="Fixed/wk" value={`$${amortizedWeekly.toFixed(0)}`} sub="amortized" /> : null}
-        <StatCard label="Expenses" value={String(expenses.length)} sub="this week" />
-      </div>
-
-      {/* Donut Chart */}
-      {donutData.length > 0 && (
-        <div className="rounded-3xl p-4 border animate-slide-up stagger-2" style={{ background: "#1a1a1a", borderColor: "#2a2a2a" }}>
-          <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-1">By category</p>
-          <DonutChart data={donutData} />
-        </div>
+      {/* By category */}
+      {byCategory.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <SectionTitle>By Category</SectionTitle>
+          <Card className="flex flex-col gap-3.5 px-4 py-[18px]">
+            <div className="flex h-2.5 gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Spending split by category">
+              {byCategory.map((c) => (
+                <div key={c.name} style={{ width: `${(c.value / total) * 100}%`, background: c.color }} />
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-x-4 gap-y-2 text-[13px] min-[360px]:grid-cols-2">
+              {byCategory.map((c) => (
+                <div key={c.name} className="flex min-w-0 items-center gap-2">
+                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: c.color }} />
+                  <span className="flex-1 truncate">{c.name}</span>
+                  <span className="text-label2">{money(c.value, 0)}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </section>
       )}
 
-      {/* Expense List */}
-      <div className="animate-slide-up stagger-3">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest">This week</h2>
-          <span className="text-xs text-zinc-700">{expenses.length} expense{expenses.length !== 1 ? "s" : ""}</span>
-        </div>
+      {/* Expenses */}
+      <section className="flex flex-col gap-2">
+        <SectionTitle
+          action={
+            expenses.length > 0 ? (
+              <button type="button" onClick={() => setEditing((v) => !v)} className="text-[17px] text-tint">
+                {editing ? "Done" : "Edit"}
+              </button>
+            ) : (
+              <Link to="/history" className="text-[15px] text-tint">History</Link>
+            )
+          }
+        >
+          This Week
+        </SectionTitle>
 
         {expenses.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center animate-scale-in">
-            <div className="w-20 h-20 rounded-3xl flex items-center justify-center mb-4 text-4xl border" style={{ background: "#1a1a1a", borderColor: "#2a2a2a" }}>
-              🧾
-            </div>
-            <p className="text-zinc-400 font-semibold mb-1">No expenses this week</p>
-            <p className="text-zinc-600 text-sm mb-5">Start by logging your first expense</p>
-            <Link to="/add" className="bg-blue-500 hover:bg-blue-600 active:scale-95 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-all">
-              Add expense
-            </Link>
-          </div>
+          <Card>
+            <EmptyState icon={<Icon name="tag" size={30} />} title="No Expenses This Week" text="Start by logging your first expense.">
+              <Link to="/add" className="pressable flex h-11 items-center rounded-full bg-tint px-6 text-[17px] font-semibold text-white">
+                Add Expense
+              </Link>
+            </EmptyState>
+          </Card>
         ) : (
-          <ul className="space-y-2">
-            {expenses.map((exp, i) => {
-              const cat = getCategoryMeta(exp.category);
-              return (
-                <li
-                  key={exp.id}
-                  className="rounded-2xl px-4 py-3.5 flex items-center gap-3 border animate-slide-up"
-                  style={{ background: "#1a1a1a", borderColor: "#2a2a2a", animationDelay: `${i * 0.04}s`, opacity: deleting === exp.id ? 0.4 : 1 }}
-                >
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl flex-shrink-0 ${cat.bg} ${cat.border} border`}>
-                    {cat.icon}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5 mb-0.5">
-                      <span className={`text-xs font-semibold ${cat.text}`}>{exp.category}</span>
-                      <span className="text-zinc-700 text-xs">·</span>
-                      <span className="text-xs text-zinc-600">{ENTRY_ICON[exp.entryType]}</span>
+          <>
+            <ul className="overflow-hidden rounded-[22px] bg-card">
+              {expenses.map((exp) => {
+                const cat = getCategoryMeta(exp.category);
+                return (
+                  <SwipeRow
+                    key={exp.id}
+                    label={`${exp.category} ${money(exp.price)}`}
+                    onDelete={() => remove(exp.id)}
+                    disabled={deleting !== null}
+                    editing={editing}
+                  >
+                    <div className="flex items-center gap-3 pl-4" style={{ opacity: deleting === exp.id ? 0.4 : 1 }}>
+                      <IconTile name={cat.icon} color={cat.color} size={36} />
+                      <div className="ios-row-body flex min-h-16 min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-4">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-base font-medium">{exp.category}</p>
+                          <p className="truncate text-[13px] text-label2">
+                            {exp.description ? `${exp.description} · ${dayLabel(exp.date)}` : dayLabel(exp.date)}
+                          </p>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-base font-semibold tabular-nums">{money(exp.price)}</p>
+                          <p className="text-xs text-label2">{ENTRY_LABEL[exp.entryType] ?? exp.entryType}</p>
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-xs text-zinc-600 truncate">{exp.description || format(parseISO(exp.date), "EEE d MMM")}</p>
-                  </div>
-                  <div className="flex items-center gap-1.5 flex-shrink-0">
-                    <span className="font-bold text-white text-base">${exp.price.toFixed(2)}</span>
-                    <button
-                      type="button"
-                      onClick={() => remove(exp.id)}
-                      disabled={deleting !== null}
-                      className="w-8 h-8 flex items-center justify-center rounded-full text-zinc-700 hover:text-red-400 hover:bg-red-500/10 transition-all"
-                      title="Delete"
-                    >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+                  </SwipeRow>
+                );
+              })}
+            </ul>
+            <p className="px-4 text-[13px] text-label2">Swipe left on an expense to delete it.</p>
+          </>
         )}
-      </div>
+      </section>
     </div>
   );
 }

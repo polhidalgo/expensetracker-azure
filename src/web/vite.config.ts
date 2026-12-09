@@ -8,7 +8,6 @@ export default defineConfig({
   build: {
     outDir: "../ExpenseTracker.Api/wwwroot",
     emptyOutDir: true,
-    chunkSizeWarningLimit: 1000, // recharts is most of the bundle; fine for a personal app
   },
   server: {
     proxy: {

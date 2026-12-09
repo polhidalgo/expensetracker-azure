@@ -1,30 +1,42 @@
+import Icon from "./Icon";
+import { Spinner } from "./ui";
+
 /** Loading spinner or error with retry. The free database can take a few seconds to wake up. */
 export default function PageState({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   if (error) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center animate-scale-in">
-        <div
-          className="w-16 h-16 rounded-3xl flex items-center justify-center mb-4 text-3xl border"
-          style={{ background: "#1a1a1a", borderColor: "#2a2a2a" }}
-        >
-          ⚠️
-        </div>
-        <p className="text-zinc-400 font-semibold mb-1">Couldn't load data</p>
-        <p className="text-zinc-600 text-sm mb-5 max-w-xs">{error}</p>
+      <div className="flex animate-fade-up flex-col items-center justify-center px-6 py-24 text-center">
+        <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-[18px] bg-bad-soft text-bad">
+          <Icon name="warning" size={30} />
+        </span>
+        <p className="mb-1 text-[17px] font-semibold">Couldn't load data</p>
+        <p className="mb-5 max-w-xs text-[15px] text-label2">{error}</p>
         <button
           onClick={onRetry}
-          className="bg-blue-500 hover:bg-blue-600 active:scale-95 text-white text-sm font-semibold px-5 py-2.5 rounded-xl transition-all"
+          className="pressable h-11 rounded-full bg-tint px-6 text-[17px] font-semibold text-white"
         >
-          Try again
+          Try Again
         </button>
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col items-center justify-center py-24 gap-3 animate-fade-in">
-      <div className="w-10 h-10 border-4 border-blue-900 border-t-blue-500 rounded-full animate-spin" />
-      <p className="text-xs text-zinc-600">Loading…</p>
+    <div className="flex flex-col items-center justify-center gap-3 py-32 text-label2" role="status">
+      <Spinner />
+      <p className="text-[13px]">Loading…</p>
+    </div>
+  );
+}
+
+/** Centered empty state with an icon. */
+export function EmptyState({ icon, title, text, children }: { icon: React.ReactNode; title: string; text: string; children?: React.ReactNode }) {
+  return (
+    <div className="flex animate-fade-up flex-col items-center justify-center px-6 py-14 text-center">
+      <span className="mb-4 flex h-16 w-16 items-center justify-center rounded-[18px] bg-tint-soft text-tint">{icon}</span>
+      <p className="mb-1 text-[17px] font-semibold">{title}</p>
+      <p className="mb-5 text-[15px] text-label2">{text}</p>
+      {children}
     </div>
   );
 }

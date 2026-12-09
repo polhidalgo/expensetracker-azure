@@ -1,23 +1,39 @@
+import { useState } from "react";
 import { api } from "../lib/api";
 import { useApi } from "../lib/useApi";
-import { getCategoryMeta } from "../lib/categories";
-import MonthlyComparisonChart from "../components/MonthlyComparisonChart";
-import DonutChart from "../components/DonutChart";
-import PageState from "../components/PageState";
+import { getCategoryMeta, money } from "../lib/categories";
+import PageState, { EmptyState } from "../components/PageState";
+import Icon, { IconTile } from "../components/Icon";
+import { Card, Group, LargeTitle, ProgressBar, Row, Segmented, SectionTitle } from "../components/ui";
 
-const CARD = { background: "#1a1a1a", borderColor: "#2a2a2a" };
+type Range = "3" | "6" | "12";
+const RANGES: { value: Range; label: string }[] = [
+  { value: "3", label: "3 Months" },
+  { value: "6", label: "6 Months" },
+  { value: "12", label: "1 Year" },
+];
 
 export default function StatsPage() {
-  const { data: summaries, error, reload } = useApi(() => api.stats(6));
+  const [range, setRange] = useState<Range>("6");
+  return (
+    <div className="flex animate-fade-up flex-col gap-[22px]">
+      <LargeTitle eyebrow={`Last ${range === "12" ? "12" : range} months`} title="Statistics" />
+      <Segmented label="Range" options={RANGES} value={range} onChange={setRange} />
+      {/* Remount per range so each one loads its own data */}
+      <StatsBody key={range} months={Number(range)} />
+    </div>
+  );
+}
+
+function StatsBody({ months }: { months: number }) {
+  const { data: summaries, error, reload } = useApi(() => api.stats(months));
   if (!summaries) return <PageState error={error} onRetry={reload} />;
 
   if (summaries.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-center px-4">
-        <div className="w-20 h-20 rounded-3xl flex items-center justify-center mb-4 text-4xl border" style={CARD}>📊</div>
-        <p className="text-zinc-400 font-semibold mb-1">No statistics yet</p>
-        <p className="text-zinc-600 text-sm">Add expenses to see your statistics</p>
-      </div>
+      <Card>
+        <EmptyState icon={<Icon name="chart" size={30} />} title="No Statistics Yet" text="Add expenses to see your statistics." />
+      </Card>
     );
   }
 
@@ -25,103 +41,143 @@ export default function StatsPage() {
   const prev = summaries.length >= 2 ? summaries[summaries.length - 2] : null;
   const budgetPct = latest.monthlyBudget > 0 ? Math.min((latest.totalSpent / latest.monthlyBudget) * 100, 999) : 0;
   const trendPct = prev && prev.totalSpent > 0 ? ((latest.totalSpent - prev.totalSpent) / prev.totalSpent) * 100 : null;
-  const subtitle = summaries.length > 1 ? `Since ${summaries[0].month}` : latest.month;
+  const monthName = latest.month.split(" ")[0];
 
-  const comparisonData = summaries.map((m) => ({
-    month: m.month.split(" ")[0],
-    variableTotal: Number(m.variableTotal.toFixed(2)),
-    fixedTotal: Number(m.fixedTotal.toFixed(2)),
-    monthlyBudget: Number(m.monthlyBudget.toFixed(2)),
-  }));
+  const scaleMax = Math.max(...summaries.map((m) => Math.max(m.totalSpent, m.monthlyBudget)), 1) * 1.05;
+  const hasChartData = summaries.some((m) => m.totalSpent > 0);
 
-  const latestDonutData = latest.byCategory
-    .filter((c) => c.total > 0)
-    .map((c) => ({ name: c.category, value: c.total, color: getCategoryMeta(c.category).color }));
+  const cats = latest.byCategory.filter((c) => c.total > 0).sort((a, b) => b.total - a.total);
+  const catTotal = cats.reduce((s, c) => s + c.total, 0);
 
   return (
-    <div className="flex flex-col gap-5 animate-fade-in">
-      <div>
-        <h1 className="text-2xl font-bold text-white">Statistics</h1>
-        <p className="text-sm text-zinc-600 mt-0.5">{subtitle}</p>
-      </div>
-
-      <div className="grid grid-cols-2 gap-2.5">
-        <div className="col-span-2 rounded-2xl p-4 border" style={CARD}>
-          <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-1">Total spending — {latest.month}</p>
-          <p className="text-3xl font-bold tracking-tight" style={{ color: "#f5f5f5" }}>${latest.totalSpent.toFixed(2)}</p>
-          <div className="flex items-center gap-2 mt-1">
-            <p className="text-xs text-zinc-600">{budgetPct.toFixed(0)}% of budget (${latest.monthlyBudget.toFixed(0)}/mo)</p>
+    <>
+      {/* Month total */}
+      <Card className="flex flex-col gap-3.5 px-4 py-[18px]">
+        <div>
+          <p className="text-[13px] font-medium text-label2">Total spending · {latest.month}</p>
+          <p className="mt-0.5 text-[34px] font-bold tracking-[-0.02em] tabular-nums">{money(latest.totalSpent)}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px]">
+            <span className="text-label2">{budgetPct.toFixed(0)}% of budget ({money(latest.monthlyBudget, 0)}/mo)</span>
             {trendPct !== null && (
-              <span className="text-xs font-semibold" style={{ color: trendPct > 0 ? "#f87171" : "#4ade80" }}>
-                {trendPct > 0 ? "▲" : "▼"} {Math.abs(trendPct).toFixed(0)}% vs last month
+              <span className={`flex items-center gap-0.5 font-semibold ${trendPct > 0 ? "text-bad" : "text-good"}`}>
+                <Icon name={trendPct > 0 ? "arrowUp" : "arrowDown"} size={13} strokeWidth={2.6} />
+                {Math.abs(trendPct).toFixed(0)}% vs last month
               </span>
             )}
           </div>
-          <div className="w-full rounded-full h-[3px] mt-2" style={{ background: "#2a2a2a" }}>
-            <div
-              className="h-[3px] rounded-full transition-all"
-              style={{ width: `${Math.min(budgetPct, 100)}%`, background: budgetPct > 100 ? "#ef4444" : budgetPct > 80 ? "#f59e0b" : "#3b82f6" }}
-            />
-          </div>
         </div>
+        <ProgressBar pct={budgetPct} height={8} color={budgetPct > 100 ? "#FF3B30" : budgetPct > 80 ? "#FF9500" : "#007AFF"} />
+      </Card>
 
-        <div className="rounded-2xl p-4 border" style={CARD}>
-          <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-1">Variable</p>
-          <p className="text-xl font-bold" style={{ color: "#f5f5f5" }}>${latest.variableTotal.toFixed(2)}</p>
-          <p className="text-xs text-zinc-600 mt-0.5">Monthly expenses</p>
-        </div>
-
-        <div className="rounded-2xl p-4 border" style={CARD}>
-          <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-1">Fixed</p>
-          <p className="text-xl font-bold" style={{ color: "#f5f5f5" }}>${latest.fixedTotal.toFixed(2)}</p>
-          <p className="text-xs text-zinc-600 mt-0.5">Recurring expenses</p>
-        </div>
-
-        <div className="col-span-2 rounded-2xl p-4 border" style={CARD}>
-          <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-1">
-            {latest.savings >= 0 ? "Savings this month" : "Over budget this month"}
-          </p>
-          <p className="text-2xl font-bold tracking-tight" style={{ color: latest.savings >= 0 ? "#22c55e" : "#f87171" }}>
-            {latest.savings >= 0 ? "+" : ""}${latest.savings.toFixed(2)}
-          </p>
-          <p className="text-xs text-zinc-600 mt-1">
-            Budget ${latest.monthlyBudget.toFixed(0)} − fixed ${latest.fixedTotal.toFixed(0)} − variable ${latest.variableTotal.toFixed(0)}
-          </p>
-        </div>
+      <div className="grid grid-cols-3 gap-2.5">
+        <SmallTile label="Variable" value={money(latest.variableTotal, 0)} sub="this month" tone="text-tint" />
+        <SmallTile label="Fixed" value={money(latest.fixedTotal, 0)} sub="recurring" tone="text-purple" />
+        <SmallTile
+          label={latest.savings >= 0 ? "Saved" : "Over"}
+          value={money(Math.abs(latest.savings), 0)}
+          sub={latest.savings >= 0 ? "under budget" : "over budget"}
+          tone={latest.savings >= 0 ? "text-good" : "text-bad"}
+          valueClass={latest.savings >= 0 ? "text-good" : "text-bad"}
+        />
       </div>
 
-      <div className="rounded-3xl p-4 border" style={CARD}>
-        <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-3">Monthly spending vs budget</p>
-        <MonthlyComparisonChart data={comparisonData} />
-      </div>
+      {/* Monthly chart: stacked fixed + variable against the budget */}
+      <section className="flex flex-col gap-2">
+        <SectionTitle>Spending vs Budget</SectionTitle>
+        <Card className="flex flex-col gap-2.5 p-4">
+          {hasChartData ? (
+            <>
+              <div className="flex flex-wrap gap-3.5 text-xs text-label3">
+                <Legend color="#007AFF" label="Variable" />
+                <Legend color="#AF52DE" label="Fixed" />
+                <Legend color="var(--ios-track)" label="Budget" />
+              </div>
+              <div className="flex h-[150px] items-end gap-2 border-b-[0.5px] border-sep" role="img" aria-label="Monthly spending compared with the budget">
+                {summaries.map((m) => (
+                  <div key={m.monthKey} className="flex h-full flex-1 items-end justify-center gap-[3px]" title={`${m.month}: ${money(m.totalSpent)} of ${money(m.monthlyBudget)}`}>
+                    <div className="flex h-full max-w-6 flex-1 flex-col justify-end">
+                      <div className="rounded-t bg-[#007AFF]" style={{ height: `${(m.variableTotal / scaleMax) * 100}%` }} />
+                      <div className="rounded-b-sm bg-[#AF52DE]" style={{ height: `${(m.fixedTotal / scaleMax) * 100}%` }} />
+                    </div>
+                    <div className="max-w-6 flex-1 rounded-t rounded-b-sm bg-track" style={{ height: `${(m.monthlyBudget / scaleMax) * 100}%` }} />
+                  </div>
+                ))}
+              </div>
+              <div className="flex gap-2">
+                {summaries.map((m) => (
+                  <span key={m.monthKey} className="flex-1 truncate text-center text-[11px] text-label2">{m.month.split(" ")[0]}</span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="py-10 text-center text-[13px] text-label2">Not enough data</p>
+          )}
+        </Card>
+      </section>
 
-      {latestDonutData.length > 0 && (
-        <div className="rounded-3xl p-4 border" style={CARD}>
-          <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-1">By category — {latest.month}</p>
-          <DonutChart data={latestDonutData} />
-        </div>
+      {/* By category */}
+      {cats.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <SectionTitle>By Category</SectionTitle>
+          <p className="-mt-1 px-1 text-[13px] text-label2">{monthName}</p>
+          <ul className="overflow-hidden rounded-[22px] bg-card">
+            {cats.map((c) => {
+              const meta = getCategoryMeta(c.category);
+              const share = catTotal > 0 ? (c.total / catTotal) * 100 : 0;
+              return (
+                <li key={c.category} className="ios-row flex items-center gap-3 pl-4">
+                  <IconTile name={meta.icon} color={meta.color} />
+                  <div className="ios-row-body flex min-w-0 flex-1 flex-col gap-1.5 py-2.5 pr-4">
+                    <div className="flex justify-between gap-2 text-[15px]">
+                      <span className="truncate font-medium">{c.category}</span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {money(c.total, 0)} <span className="font-normal text-label2">· {share.toFixed(0)}%</span>
+                      </span>
+                    </div>
+                    <ProgressBar pct={share} color={meta.color} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
-      <div className="rounded-3xl p-4 border" style={CARD}>
-        <p className="text-[10px] font-bold text-zinc-600 uppercase tracking-widest mb-3">Monthly summary</p>
-        <div className="flex flex-col gap-2">
-          {[...summaries].reverse().map((m) => (
-            <div key={m.monthKey} className="flex items-center justify-between py-2 border-b last:border-0" style={{ borderColor: "#2a2a2a" }}>
-              <span className="text-sm text-zinc-300">{m.month}</span>
-              <div className="flex gap-4 text-xs text-right">
-                <div><span className="text-zinc-600">Total </span><span className="text-white font-semibold">${m.totalSpent.toFixed(0)}</span></div>
-                <div><span className="text-zinc-600">Budget </span><span className="text-white font-semibold">${m.monthlyBudget.toFixed(0)}</span></div>
-                <div>
-                  <span className="text-zinc-600">Diff. </span>
-                  <span className="font-semibold" style={{ color: m.savings >= 0 ? "#22c55e" : "#f87171" }}>
-                    {m.savings >= 0 ? "+" : ""}${m.savings.toFixed(0)}
-                  </span>
-                </div>
-              </div>
+      {/* Monthly summary */}
+      <Group header="Monthly summary">
+        {[...summaries].reverse().map((m) => (
+          <Row key={m.monthKey}>
+            <span className="flex-1 text-[17px]">{m.month}</span>
+            <div className="text-right">
+              <p className="text-[15px] font-semibold tabular-nums">
+                {money(m.totalSpent, 0)} <span className="font-normal text-label2">/ {money(m.monthlyBudget, 0)}</span>
+              </p>
+              <p className={`text-[13px] font-semibold tabular-nums ${m.savings >= 0 ? "text-good" : "text-bad"}`}>
+                {m.savings >= 0 ? "+" : "−"}{money(Math.abs(m.savings), 0)}
+              </p>
             </div>
-          ))}
-        </div>
-      </div>
+          </Row>
+        ))}
+      </Group>
+    </>
+  );
+}
+
+function SmallTile({ label, value, sub, tone, valueClass = "" }: { label: string; value: string; sub: string; tone: string; valueClass?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-[18px] bg-card p-3">
+      <p className={`text-xs font-semibold ${tone}`}>{label}</p>
+      <p className={`truncate text-[19px] font-bold tabular-nums ${valueClass}`}>{value}</p>
+      <p className="truncate text-[11px] text-label2">{sub}</p>
     </div>
+  );
+}
+
+function Legend({ color, label }: { color: string; label: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: color }} />
+      {label}
+    </span>
   );
 }
