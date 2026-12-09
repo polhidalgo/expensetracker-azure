@@ -6,6 +6,8 @@ using ExpenseTracker.Api.Endpoints;
 using ExpenseTracker.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
+AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.ConfigureHttpJsonOptions(o =>
@@ -22,15 +24,13 @@ if (!builder.Environment.IsEnvironment("Testing"))
     var connectionString = builder.Configuration.GetConnectionString("Default")
         ?? throw new InvalidOperationException("Connection string 'Default' is not configured");
 
-    builder.Services.AddDbContext<AppDbContext>(o => o.UseSqlServer(connectionString, sql =>
-        // The free Azure SQL database pauses after 15 idle minutes; the first connection wakes it up
-        // and can fail while it resumes, so transient errors are retried.
-        sql.EnableRetryOnFailure(maxRetryCount: 6, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null)));
+    builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, pg => pg
+        .MapEnum<EntryType>("entry_type")
+        .MapEnum<Frequency>("frequency")
+        .EnableRetryOnFailure()));
 }
 
 var app = builder.Build();
-
-await ApplyMigrationsAsync(app);
 
 app.UseDefaultFiles();
 app.UseStaticFiles();
@@ -47,22 +47,5 @@ app.MapFallback("/api/{**rest}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 
 app.Run();
-
-static async Task ApplyMigrationsAsync(WebApplication app)
-{
-    if (!app.Configuration.GetValue("RUN_MIGRATIONS", true)) return;
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    if (!db.Database.IsRelational()) return;
-    try
-    {
-        await db.Database.MigrateAsync();
-    }
-    catch (Exception ex)
-    {
-        // Don't take the site down if the database is unreachable at startup; requests will retry
-        app.Logger.LogError(ex, "Database migration failed at startup");
-    }
-}
 
 public partial class Program;

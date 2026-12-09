@@ -9,31 +9,37 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<RecurringExpense> RecurringExpenses => Set<RecurringExpense>();
 
     protected override void OnModelCreating(ModelBuilder model)
+{
+    model.Entity<Expense>(e =>
     {
-        model.Entity<Expense>(e =>
-        {
-            e.Property(x => x.Category).HasMaxLength(50);
-            e.Property(x => x.Price).HasPrecision(10, 2);
-            e.Property(x => x.Description).HasMaxLength(300);
-            e.Property(x => x.EntryType).HasConversion<string>().HasMaxLength(20);
-            e.HasIndex(x => x.WeekStart);
-            e.HasIndex(x => x.Date);
-            e.HasIndex(x => x.CreatedAt);
-        });
+        e.ToTable("expenses");
+        e.Property(x => x.Id).HasColumnName("id");
+        e.Property(x => x.Category).HasColumnName("category");
+        e.Property(x => x.Price).HasColumnName("price").HasPrecision(10, 2);
+        e.Property(x => x.Date).HasColumnName("date");
+        e.Property(x => x.Description).HasColumnName("description");
+        e.Property(x => x.EntryType).HasColumnName("entry_type");
+        e.Property(x => x.WeekStart).HasColumnName("week_start");
+        e.Property(x => x.CreatedAt).HasColumnName("created_at");
+    });
 
-        model.Entity<AppSettings>(e =>
-        {
-            e.ToTable("Settings");
-            e.Property(x => x.Id).ValueGeneratedNever();
-            e.Property(x => x.WeeklyBudget).HasPrecision(10, 2);
-        });
+    model.Entity<AppSettings>(e =>
+    {
+        e.ToTable("settings");
+        e.Property(x => x.Id).HasColumnName("id").ValueGeneratedNever();
+        e.Property(x => x.WeeklyBudget).HasColumnName("weekly_budget").HasPrecision(10, 2);
+        e.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+    });
 
-        model.Entity<RecurringExpense>(e =>
-        {
-            e.Property(x => x.Name).HasMaxLength(100);
-            e.Property(x => x.Amount).HasPrecision(10, 2);
-            e.Property(x => x.Frequency).HasConversion<string>().HasMaxLength(20);
-            e.Property(x => x.Category).HasMaxLength(50);
-        });
-    }
+    model.Entity<RecurringExpense>(e =>
+    {
+        e.ToTable("recurring_expenses");
+        e.Property(x => x.Id).HasColumnName("id");
+        e.Property(x => x.Name).HasColumnName("name");
+        e.Property(x => x.Amount).HasColumnName("amount").HasPrecision(10, 2);
+        e.Property(x => x.Frequency).HasColumnName("frequency");
+        e.Property(x => x.Category).HasColumnName("category");
+        e.Property(x => x.CreatedAt).HasColumnName("created_at");
+    });
+}
 }
