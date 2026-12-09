@@ -1,0 +1,50 @@
+name: Build and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/web/package-lock.json
+
+      - name: Build React app (into the API's wwwroot)
+        working-directory: src/web
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test ExpenseTracker.slnx -c Release
+
+      - name: Publish
+        run: dotnet publish src/ExpenseTracker.Api -c Release -o publish
+
+      # Skipped until the Azure app exists: set the AZURE_WEBAPP_NAME repository variable
+      # and the AZURE_WEBAPP_PUBLISH_PROFILE secret (see README).
+      - name: Deploy to Azure App Service
+        if: github.event_name != 'pull_request' && vars.AZURE_WEBAPP_NAME != ''
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish
