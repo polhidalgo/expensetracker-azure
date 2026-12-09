@@ -1,20 +1,26 @@
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import "./index.css";
-import TopNav from "./components/TopNav";
-import BottomNav from "./components/BottomNav";
+import TabBar from "./components/TabBar";
 import DashboardPage from "./pages/DashboardPage";
 import HistoryPage from "./pages/HistoryPage";
 import AddPage from "./pages/AddPage";
 import StatsPage from "./pages/StatsPage";
 import SettingsPage from "./pages/SettingsPage";
 
+/** Each tab opens at the top, like switching tabs in an iOS app. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => window.scrollTo(0, 0), [pathname]);
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <BrowserRouter>
-      <TopNav />
-      <main className="max-w-2xl mx-auto px-4 pt-6 pb-28 md:pb-10 md:px-8">
+      <ScrollToTop />
+      <main className="mx-auto w-full max-w-xl px-4 pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(env(safe-area-inset-bottom)+120px)]">
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/history" element={<HistoryPage />} />
@@ -24,7 +30,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <BottomNav />
+      <TabBar />
     </BrowserRouter>
   </StrictMode>,
 );
