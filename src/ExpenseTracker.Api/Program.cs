@@ -6,6 +6,8 @@ using ExpenseTracker.Api.Endpoints;
 using ExpenseTracker.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
+// The Neon tables (owned by ControlGastos/Drizzle) use "timestamp without time zone" holding UTC values;
+// legacy mode lets Npgsql write DateTime.UtcNow into those columns as-is.
 AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
 
 var builder = WebApplication.CreateBuilder(args);
@@ -24,6 +26,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
     var connectionString = builder.Configuration.GetConnectionString("Default")
         ?? throw new InvalidOperationException("Connection string 'Default' is not configured");
 
+    // Shared Neon (PostgreSQL) database. No migrations here: the schema is managed by ControlGastos (Drizzle).
     builder.Services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString, pg => pg
         .MapEnum<EntryType>("entry_type")
         .MapEnum<Frequency>("frequency")
