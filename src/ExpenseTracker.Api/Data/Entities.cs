@@ -46,4 +46,5 @@ public class RecurringExpense
     public Frequency Frequency { get; set; }
     public string Category { get; set; } = "Utilities";
     public DateTime CreatedAt { get; set; }
+    public string? Matchtext { get; set; }  
 }

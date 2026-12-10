@@ -7,7 +7,7 @@ namespace ExpenseTracker.Api.Endpoints;
 
 public record SettingsDto(decimal WeeklyBudget);
 
-public record CreateRecurringRequest(string? Name, decimal Amount, Frequency Frequency, string? Category);
+public record CreateRecurringRequest(string? Name, decimal Amount, Frequency Frequency, string? Category, string? MatchText);
 
 public static class SettingsEndpoints
 {
@@ -42,6 +42,7 @@ public static class SettingsEndpoints
                 Amount = Math.Round(req.Amount, 2),
                 Frequency = req.Frequency,
                 Category = Categories.Normalize(req.Category ?? "Utilities"),
+                MatchText = string.IsNullOrWhiteSpace(req.MatchText) ? null : req.MatchText.Trim(),
                 CreatedAt = clock.UtcNow,
             };
             db.RecurringExpenses.Add(recurring);

@@ -84,8 +84,8 @@ public static partial class WalletEndpoints
             var parsed = await ParseNotificationAsync(notificationText, ai, logger, ct);
             log["parsed"] = parsed;
             if (!parsed.Expense)
-                return Reply(200, new { ok = true, ignored = true, message = "Notificación ignorada: no es un gasto" },
-                    "Notificación ignorada: no es un gasto");
+                return Reply(200, new { ok = true, ignored = true, message = "ERROR: Not a expense" },
+                    "ERROR: Not a expense");
             merchantRaw = parsed.Merchant;
             amountRaw = parsed.Amount;
             category = parsed.Category;
@@ -103,6 +103,14 @@ public static partial class WalletEndpoints
         var date = Str(body, "date") is { } ds && DateOnly.TryParseExact(ds, "yyyy-MM-dd", out var parsedDate)
             ? parsedDate : clock.Today;
         log["source"] = source.ToString();
+
+        var fixedExpense = await FindFixedExpenseAsync(db, price.Value, merchant, notificationText, ct);
+        if (fixedExpense is not null)
+        {
+            log["fixedExpense"] = new { fixedExpense.Id, fixedExpense.Description, Source = fixedExpense.EntryType.ToString() };
+            var msg = FormattableString.Invariant($"Recurrent expense its matched. Fixed expense: ${fixedExpense.Amount:0.00} · {fixedExpense.Name}");
+            return Reply(200, new { ok = true, fixedExpense = true, price = fixedExpense.Amount, message = msg }, msg);
+        }
 
         var duplicate = await FindDuplicateAsync(db, clock, merchant, price.Value, source, ct);
         if (duplicate is not null)
@@ -151,6 +159,14 @@ public static partial class WalletEndpoints
         return candidates.FirstOrDefault(e =>
             MerchantMatcher.SameMerchant(e.Description ?? "", merchant)
             && (e.EntryType != source || e.CreatedAt > sameSourceSince));
+    }
+
+    internal static async Task<RecurringExpense?> FindFixedExpenseAsync(AppDbContext db, decimal price, string merchant, string? notificationText, CancellationToken ct)
+    {
+        var candidades = await db.RecurringExpenses.AsNoTracking()
+            .Where(r => r.Amount == price)
+            .ToListAsync(ct);
+            return candidades.FirstOrDefault(r => RecurringMatcher.Matches(r, price, merchant, notificationText));
     }
 
     /// <summary>Asks the AI for one of the app's categories; any failure or timeout falls back to "Other".</summary>

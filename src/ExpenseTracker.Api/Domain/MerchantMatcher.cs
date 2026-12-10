@@ -44,6 +44,8 @@ public static partial class MerchantMatcher
             .Where(t => t.Length > 1 && !Generic.Contains(t))
             .ToList();
     }
+    /// <summary>Normalizes a merchant name for logging and matching.</summary>
+    internal static string Normalize(string text) => NonWord().Replace(text.ToLowerInvariant(), " ").Trim();
 
     private static string RemoveAccents(string text)
     {

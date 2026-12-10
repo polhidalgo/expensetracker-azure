@@ -37,6 +37,7 @@ export default function SettingsPage() {
   const [recAmount, setRecAmount] = useState("");
   const [recFreq, setRecFreq] = useState<Frequency>("monthly");
   const [recCategory, setRecCategory] = useState("Utilities");
+  const [recMatch, setRecMatch] = useState("");
   const [recError, setRecError] = useState("");
   const [savingRec, setSavingRec] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -71,8 +72,8 @@ export default function SettingsPage() {
     setRecError("");
     setSavingRec(true);
     try {
-      await api.createRecurring({ name: recName, amount, frequency: recFreq, category: recCategory });
-      setRecName(""); setRecAmount(""); setRecFreq("monthly"); setRecCategory("Utilities");
+      await api.createRecurring({ name: recName, amount, frequency: recFreq, category: recCategory, matchText: recMatch.trim() || undefined });
+      setRecName(""); setRecAmount(""); setRecFreq("monthly"); setRecCategory("Utilities"); setRecMatch("");
       await reload();
     } catch (err) {
       setRecError(err instanceof Error ? err.message : "Failed to save");
@@ -151,7 +152,7 @@ export default function SettingsPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[17px]">{r.name}</p>
                       <p className="truncate text-[13px] text-label2">
-                        ~{money(FREQ_WEEKLY[r.frequency](r.amount))}/week · {r.category}
+                        ~{money(FREQ_WEEKLY[r.frequency](r.amount))}/week · {r.category}{r.matchText && ` · “${r.matchText}”`}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
@@ -173,7 +174,7 @@ export default function SettingsPage() {
           </li>
         </ul>
         <p className="px-4 text-[13px] leading-[18px] text-label2">
-          Fixed expenses are spread across each week of your budget.{data.recurring.length > 0 && " Swipe left to delete."}
+          Fixed expenses are spread across each week of your budget. Bank charges with the same amount and bank text aren't added again.{data.recurring.length > 0 && " Swipe left to delete."}
         </p>
       </section>
 
@@ -223,6 +224,17 @@ export default function SettingsPage() {
               </select>
               <Icon name="updown" size={14} className="pointer-events-none absolute right-0" />
             </div>
+          </Row>
+          <Row>
+            <label htmlFor="rec-match" className="text-[17px]">Bank text</label>
+            <input
+              id="rec-match"
+              type="text"
+              value={recMatch}
+              onChange={(e) => setRecMatch(e.target.value)}
+              placeholder="e.g. Superloop"
+              className="min-w-0 flex-1 bg-transparent text-right text-[17px] outline-none"
+            />
           </Row>
           <Row>
             <button type="submit" disabled={savingRec} className="flex flex-1 items-center justify-center gap-2 text-[17px] font-semibold text-tint disabled:opacity-40">

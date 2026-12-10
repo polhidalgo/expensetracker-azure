@@ -46,6 +46,7 @@ export type Recurring = {
   frequency: Frequency;
   category: string;
   createdAt: string;
+  matchText: string | null;
 };
 
 export type AnalysisResult = { category: string; price: number; date: string };
@@ -58,4 +59,4 @@ export type NewExpense = {
   entryType: "manual" | "photo" | "screenshot";
 };
 
-export type NewRecurring = { name: string; amount: number; frequency: Frequency; category: string };
+export type NewRecurring = { name: string; amount: number; frequency: Frequency; category: string; matchText?: string };
