@@ -14,6 +14,7 @@ public enum Frequency
 {
     Biweekly,
     Monthly,
+    Weekly,
 }
 
 public class Expense

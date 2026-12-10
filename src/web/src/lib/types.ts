@@ -1,5 +1,5 @@
 export type EntryType = "manual" | "photo" | "screenshot" | "wallet" | "bank";
-export type Frequency = "biweekly" | "monthly";
+export type Frequency = "biweekly" | "monthly" | "weekly";
 
 export type Expense = {
   id: string;

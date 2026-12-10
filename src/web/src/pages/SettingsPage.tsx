@@ -9,14 +9,16 @@ import SwipeRow from "../components/SwipeRow";
 import Icon, { IconTile } from "../components/Icon";
 import { Banner, Group, LargeTitle, Row, Segmented, Spinner } from "../components/ui";
 
-const FREQ_LABELS: Record<Frequency, string> = { biweekly: "Biweekly", monthly: "Monthly" };
+const FREQ_LABELS: Record<Frequency, string> = { biweekly: "Biweekly", monthly: "Monthly", weekly: "Weekly" };
 const FREQ_WEEKLY: Record<Frequency, (a: number) => number> = {
   biweekly: (a) => a / 2,
   monthly: (a) => (a * 12) / 52,
+  weekly: (a) => a,
 };
 const FREQ_OPTIONS: { value: Frequency; label: string }[] = [
   { value: "biweekly", label: "Biweekly" },
   { value: "monthly", label: "Monthly" },
+  { value: "weekly", label: "Weekly" },
 ];
 
 export default function SettingsPage() {
