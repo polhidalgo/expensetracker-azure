@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup of sign-in for the web app (Microsoft Entra ID + App Service Authentication).
+# One-time setup of sign-in for the web app (Microsoft Entra ID; the app signs users in itself).
 #
 # Creates a single-tenant app registration (only accounts in your directory can sign in), makes sign-in
 # require an explicit assignment, assigns you, and stores in GitHub:
@@ -15,6 +15,7 @@ set -euo pipefail
 APP_NAME="${APP_NAME:?Set APP_NAME, e.g. APP_NAME=expensetracker-pol ./infra/setup-auth.sh}"
 REPO="${REPO:-polhidalgo/expensetracker-azure}"
 DISPLAY_NAME="ExpenseTracker (${APP_NAME})"
+# Kept from App Service Authentication: the app uses the same callback path (Auth/SignIn.cs)
 REDIRECT_URI="https://${APP_NAME}.azurewebsites.net/.auth/login/aad/callback"
 GRAPH="https://graph.microsoft.com/v1.0"
 

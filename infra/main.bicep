@@ -29,7 +29,6 @@ param authClientId string = ''
 param authClientSecret string = ''
 
 var authEnabled = !empty(authClientId)
-var authSecretSettingName = 'MICROSOFT_PROVIDER_AUTHENTICATION_SECRET'
 
 resource plan 'Microsoft.Web/serverfarms@2024-11-01' = {
   name: 'plan-${appName}'
@@ -68,11 +67,25 @@ resource app 'Microsoft.Web/sites@2024-11-01' = {
             name: 'WALLET_TOKEN'
             value: walletToken
           }
+          {
+            // Behind App Service's proxy: lets the app see the original https URL (sign-in redirect URI, secure cookies)
+            name: 'ASPNETCORE_FORWARDEDHEADERS_ENABLED'
+            value: 'true'
+          }
         ],
+        // Sign-in with Microsoft Entra ID, done by the app itself (src/ExpenseTracker.Api/Auth/SignIn.cs)
         authEnabled
           ? [
               {
-                name: authSecretSettingName
+                name: 'Auth__ClientId'
+                value: authClientId
+              }
+              {
+                name: 'Auth__TenantId'
+                value: tenant().tenantId
+              }
+              {
+                name: 'Auth__ClientSecret'
                 value: authClientSecret
               }
             ]
@@ -89,48 +102,16 @@ resource app 'Microsoft.Web/sites@2024-11-01' = {
   }
 }
 
-// Sign-in with Microsoft Entra ID (App Service Authentication, "Easy Auth"), checked before requests reach the app.
-// Who may sign in is controlled in Entra ID: single-tenant app registration + user assignment required
+// App Service Authentication ("Easy Auth") stays off: the app signs users in itself with a persistent 30-day
+// cookie, because Easy Auth's cookie is session-only and iOS drops it every time it closes the Home Screen app.
+// Who may sign in is still controlled in Entra ID: single-tenant app registration + user assignment required
 // (infra/setup-auth.sh, infra/add-user.sh).
-resource auth 'Microsoft.Web/sites/config@2024-11-01' = if (authEnabled) {
+resource easyAuthOff 'Microsoft.Web/sites/config@2024-11-01' = {
   parent: app
   name: 'authsettingsV2'
   properties: {
     platform: {
-      enabled: true
-    }
-    globalValidation: {
-      requireAuthentication: true
-      unauthenticatedClientAction: 'RedirectToLoginPage'
-      redirectToProvider: 'azureactivedirectory'
-      // The iPhone shortcuts can't sign in interactively: /api/wallet keeps its own Bearer token,
-      // and /api/health stays open for the deploy smoke test.
-      excludedPaths: [
-        '/api/wallet'
-        '/api/health'
-      ]
-    }
-    httpSettings: {
-      requireHttps: true
-    }
-    identityProviders: {
-      azureActiveDirectory: {
-        enabled: true
-        registration: {
-          clientId: authClientId
-          clientSecretSettingName: authSecretSettingName
-          openIdIssuer: '${environment().authentication.loginEndpoint}${tenant().tenantId}/v2.0'
-        }
-      }
-    }
-    login: {
-      tokenStore: {
-        enabled: true
-      }
-      cookieExpiration: {
-        convention: 'FixedTime'
-        timeToExpiration: '7.00:00:00' // stay signed in for a week
-      }
+      enabled: false
     }
   }
 }
