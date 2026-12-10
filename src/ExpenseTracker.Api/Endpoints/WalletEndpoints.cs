@@ -107,9 +107,9 @@ public static partial class WalletEndpoints
         var fixedExpense = await FindFixedExpenseAsync(db, price.Value, merchant, notificationText, ct);
         if (fixedExpense is not null)
         {
-            log["fixedExpense"] = new { fixedExpense.Id, fixedExpense.Description, Source = fixedExpense.EntryType.ToString() };
-            var msg = FormattableString.Invariant($"Recurrent expense its matched. Fixed expense: ${fixedExpense.Amount:0.00} · {fixedExpense.Name}");
-            return Reply(200, new { ok = true, fixedExpense = true, price = fixedExpense.Amount, message = msg }, msg);
+            log["fixedExpense"] = new { fixedExpense.Id, fixedExpense.Name };
+            var msg = FormattableString.Invariant($"Gasto fijo: {fixedExpense.Name} ${price.Value:0.00} (ya está en el presupuesto)");
+            return Reply(200, new { ok = true, ignored = true, fixedExpense = fixedExpense.Name, price = price.Value, message = msg }, msg);
         }
 
         var duplicate = await FindDuplicateAsync(db, clock, merchant, price.Value, source, ct);

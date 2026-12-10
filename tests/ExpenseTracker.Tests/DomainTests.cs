@@ -103,3 +103,21 @@ public class BudgetMathTests
         Assert.Equal(2600m, BudgetMath.MonthlyBudget(600m));
     }
 }
+
+public class RecurringMatcherTests
+{
+    [Theory]
+    [InlineData("Internet", 95, "Superloop", 95, "Superloop", "PayTo SUPERLOOP broadband Pty Ltd 0123456", true)]
+    [InlineData("Rent", 860, "Hardgrav11", 860, "Transfer", "Transfer to Other Bank NetBank Hardgrav11", true)]
+    [InlineData("Neuron", 12, null, 12, "NEURON MOBILITY", "", true)]                  // no MatchText: uses Name
+    [InlineData("Internet", 95, "Superloop", 96, "Superloop", "PayTo SUPERLOOP", false)] // different amount
+    [InlineData("Internet", 95, "Superloop", 95, "Telstra", "PayTo TELSTRA", false)]    // different merchant
+    [InlineData("Neuron", 12, null, 12, "Apple Pay", "", false)]                        // unknown merchant
+    [InlineData("Rent", 860, "Rent", 860, "Parent Teacher Assoc", "", false)]           // whole words only
+    public void Matches_fixed_expenses(string name, double amount, string? matchText, double price,
+        string merchant, string text, bool expected)
+    {
+        var fixedExpense = new RecurringExpense { Name = name, Amount = (decimal)amount, MatchText = matchText };
+        Assert.Equal(expected, RecurringMatcher.Matches(fixedExpense, (decimal)price, merchant, text));
+    }
+}

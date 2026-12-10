@@ -175,4 +175,21 @@ public class WalletEndpointTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task Charge_of_a_fixed_expense_is_not_logged()
+    {
+        using var app = new TestApp();
+        await app.CreateClient().PostAsJsonAsync("/api/recurring",
+            new { name = "Internet", amount = 95, frequency = "monthly", matchText = "Superloop" }, TestApp.Json);
+        app.Ai.Chat = _ => "{\"expense\": true, \"merchant\": \"Superloop\", \"amount\": 95, \"category\": \"Utilities\"}";
+
+        var response = await app.WalletClient().PostAsJsonAsync("/api/wallet",
+            new { title = "CommBank", body = "You paid $95.00 to PayTo SUPERLOOP broadband Pty Ltd 0123456" });
+
+        var json = await TestApp.ReadJson(response);
+        Assert.True(json.GetProperty("ignored").GetBoolean());
+        Assert.Equal("Internet", json.GetProperty("fixedExpense").GetString());
+        Assert.Empty(await app.ExpensesAsync());
+    }
 }
