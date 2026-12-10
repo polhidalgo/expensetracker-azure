@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lets a person sign in to the web app (Microsoft Entra ID, App Service Authentication).
+# Lets a person sign in to the web app (Microsoft Entra ID).
 #
 #   APP_NAME=expensetracker-pol ./infra/add-user.sh someone@example.com   # invite by email (guest) and allow
 #   APP_NAME=expensetracker-pol ./infra/add-user.sh --me                  # allow yourself (setup-auth.sh does this)

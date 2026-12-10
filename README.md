@@ -142,7 +142,8 @@ Requisitos: `brew install azure-cli`, `az login` con la cuenta dueña de la susc
 
   Es gratis: los invitados cuentan como usuarios activos mensuales de Entra External ID y los primeros 50.000 al mes no se cobran.
 - Quitar acceso: **Entra ID → Enterprise applications → ExpenseTracker (expensetracker-pol) → Users and groups** → elimina la asignación.
-- La sesión dura 7 días (`main.bicep`, `cookieExpiration`). Cerrar sesión: **Settings → Sign out** (`/.auth/logout`).
+- El login lo hace la propia app (OpenID Connect, `src/ExpenseTracker.Api/Auth/SignIn.cs`), no App Service Authentication: su cookie es solo de sesión y iOS la borra cada vez que cierra la app de la pantalla de inicio. La sesión dura **30 días desde el último uso** (cookie persistente). **Settings → Sign out** (`/logout`) cierra la sesión y abre el selector de cuentas de Microsoft.
+- iPhone: abre la web en Safari → Compartir → **Añadir a pantalla de inicio** (usa el icono y el `manifest.webmanifest`). Si cambia el icono, borra el acceso y vuelve a añadirlo.
 - El client secret caduca a los 2 años: vuelve a ejecutar `setup-auth.sh` y relanza el workflow.
 
 ### iPhone
