@@ -45,7 +45,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Frequency).HasColumnName("frequency");
             e.Property(x => x.Category).HasColumnName("category");
             e.Property(x => x.CreatedAt).HasColumnName("created_at");
-            e.Property(x => x.MatchText).HasColumnName("matchtext");
+            e.Property(x => x.MatchText).HasColumnName("match_text");
         });
     }
 }
