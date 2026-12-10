@@ -14,6 +14,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="10.0.*" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.*" />
     <!-- Keeps EF Core Relational on the same patch version as the rest of EF Core (Npgsql pins an older floor) -->
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.*" />

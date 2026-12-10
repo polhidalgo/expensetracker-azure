@@ -260,9 +260,9 @@ export default function SettingsPage() {
         </Row>
       </Group>
 
-      {/* App Service Authentication endpoint (only exists in Azure) */}
+      {/* Ends the session and opens the Microsoft account picker (only does something in Azure) */}
       <a
-        href="/.auth/logout?post_logout_redirect_uri=/"
+        href="/logout"
         className="pressable flex min-h-12 items-center justify-center rounded-[22px] bg-card text-[17px] text-bad"
       >
         Sign Out
