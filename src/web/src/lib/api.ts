@@ -3,9 +3,9 @@ import type {
 } from "./types";
 
 /**
- * In Azure, sign-in is handled by App Service Authentication: when the session expires, API calls get
- * redirected to the Microsoft login page, which fetch can't follow. Reloading the page lets the browser
- * go through the login and come back. The timestamp guard avoids a reload loop.
+ * In Azure, API calls without a session get a 401 (fetch can't follow a redirect to the Microsoft login).
+ * Reloading the page lets the browser go through the login and come back. The timestamp guard avoids a
+ * reload loop.
  */
 function signInAgain(): never {
   try {

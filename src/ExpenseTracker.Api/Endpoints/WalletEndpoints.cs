@@ -27,7 +27,8 @@ public static partial class WalletEndpoints
 {
     public static void MapWalletEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/wallet", HandleAsync);
+        // The shortcuts can't sign in interactively: this route checks its own Bearer token instead
+        app.MapPost("/api/wallet", HandleAsync).AllowAnonymous();
     }
 
     internal record ParsedNotification(bool Expense, string? Merchant, object? Amount, string? Category, string Source);

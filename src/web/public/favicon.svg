@@ -1,1 +1,26 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3395FF"/><stop offset="1" stop-color="#007AFF"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="url(#g)"/><text x="32" y="44" font-family="-apple-system,system-ui,sans-serif" font-size="34" font-weight="700" text-anchor="middle" fill="#fff">$</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <clipPath id="r"><rect width="1024" height="1024" rx="230"/></clipPath>
+  <g clip-path="url(#r)">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3EA0FF"/>
+      <stop offset="1" stop-color="#0056E0"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.2" r="0.9">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+  <!-- weekly budget ring: track + ~70% spent -->
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="72"/>
+  <circle cx="512" cy="512" r="300" fill="none" stroke="#FFFFFF" stroke-width="72" stroke-linecap="round"
+          stroke-dasharray="1319 1885" transform="rotate(-90 512 512)"/>
+  <!-- dollar sign -->
+  <g fill="none" stroke="#FFFFFF" stroke-width="54" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M598 432 C586 400 554 384 512 384 C463 384 428 408 428 446 C428 484 462 499 512 510 C562 521 598 538 598 578 C598 618 562 642 512 642 C468 642 434 625 422 592"/>
+    <path d="M512 336 V384 M512 642 V690"/>
+  </g>
+  </g>
+</svg>
