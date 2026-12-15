@@ -1,0 +1,31 @@
+name: Keep warm
+
+# The free plan (F1) has no "Always On": after a while without requests App Service unloads the app,
+# and the next request (often the Wallet shortcut) waits for it to start, longer than the iPhone waits.
+# Calling /api/health every few minutes keeps it loaded. It doesn't touch the database, so Neon still
+# scales to zero and uses no compute.
+#
+# Backup only: GitHub may delay or skip scheduled runs, and in a public repo it disables them after
+# 60 days without commits. The main pinger is an UptimeRobot monitor on the same URL (every 5 min).
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping /api/health
+        env:
+          URL: https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/api/health
+        run: |
+          # The response time is logged, so a slow (cold) start shows up in the run history.
+          # A failure is only a warning: UptimeRobot sends the "app down" alerts, not this.
+          curl -sS -o /dev/null --max-time 240 -w 'HTTP %{http_code} in %{time_total}s\n' "$URL" \
+            | tee result.txt || true
+          grep -q '^HTTP 200 ' result.txt || echo "::warning::/api/health did not answer 200 ($(cat result.txt))"
